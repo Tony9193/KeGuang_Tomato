@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="datastore/" />
+        <include domain="database" path="yl_app.db" />
+        <include domain="database" path="yl_app.db-wal" />
+        <include domain="database" path="yl_app.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="datastore/" />
+        <include domain="database" path="yl_app.db" />
+        <include domain="database" path="yl_app.db-wal" />
+        <include domain="database" path="yl_app.db-shm" />
+    </device-transfer>
+</data-extraction-rules>

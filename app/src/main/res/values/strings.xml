@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launch_background">#0F172A</color>
+    <string name="app_name">刻光</string>
+    <string name="notification_channel_name">专注计时</string>
+    <string name="notification_channel_description">显示当前专注科目、计时状态与剩余/已用时长</string>
+    <string name="notification_complete_channel_name">番茄钟完成提醒</string>
+    <string name="notification_complete_channel_description">番茄倒计时结束时发出完成通知</string>
+</resources>

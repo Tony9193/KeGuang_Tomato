@@ -2,14 +2,15 @@ package com.yl.focus.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import com.yl.focus.ui.theme.AppColors
-import com.yl.focus.ui.theme.AppDimens
 import com.yl.focus.ui.theme.AppShapes
 import com.yl.focus.ui.theme.AppStyle
 import com.yl.focus.ui.theme.LocalAppColors
@@ -18,21 +19,10 @@ import com.yl.focus.ui.theme.LocalAppShapes
 import com.yl.focus.ui.theme.LocalAppStyle
 
 /**
- * Shared styled container and the single entry point for all style-specific painting.
+ * Shared styled container and the single entry point for all four Material generation surfaces.
  *
- * Content is arranged in a [Column]. Omit [onClick] for a static container, or provide it
- * to get an accessible clickable surface. [shape] defaults to the style's shape token.
- * Glass surfaces adapt automatically to the active transparency preference and liquid
- * glass automatically falls back to glass below Android 13.
- *
- * @param modifier modifier applied to the outer surface.
- * @param style visual style; defaults to [LocalAppStyle].
- * @param colors semantic palette; defaults to [LocalAppColors].
- * @param shapes shape tokens; defaults to [LocalAppShapes].
- * @param shape optional explicit contour, otherwise derived from [shapes] and [style].
- * @param elevated uses `surfaceElevated` instead of `surface`.
- * @param onClick optional click action; `null` produces a non-clickable container.
- * @param content content inside the surface's column.
+ * Surface background/clip/elevation are applied before click handling so Material ink ripples
+ * render crisply inside the clipped contour and pressed elevation/morph states react immediately.
  */
 @Composable
 fun AppSurface(
@@ -47,10 +37,13 @@ fun AppSurface(
 ) {
     val dimens = LocalAppDimens.current
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     val clickModifier = if (onClick != null) {
         Modifier.clickable(
             interactionSource = interactionSource,
-            indication = androidx.compose.material3.ripple(),
+            indication = androidx.compose.material3.ripple(
+                color = if (style == AppStyle.MATERIAL_1) colors.primary else colors.textPrimary,
+            ),
             role = Role.Button,
             onClick = onClick,
         )
@@ -59,8 +52,8 @@ fun AppSurface(
     }
     Column(
         modifier = modifier
-            .then(clickModifier)
-            .surfaceVisual(style, colors, shape, dimens, elevated),
+            .surfaceVisual(style, colors, shape, dimens, elevated, pressed = pressed && onClick != null)
+            .then(clickModifier),
         content = content,
     )
 }

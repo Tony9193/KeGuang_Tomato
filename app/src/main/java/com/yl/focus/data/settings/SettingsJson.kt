@@ -51,7 +51,9 @@ internal fun plannerFromJson(json: JSONObject): PlannerConfig {
 
 internal fun appearanceToJson(appearance: AppearancePrefs): JSONObject = JSONObject().apply {
     put("style", appearance.style)
+    put("palettePreset", appearance.palettePreset)
     put("mode", appearance.mode)
+    put("layoutMode", appearance.layoutMode)
     put("accentHex", appearance.accentHex)
     put("cornerScale", appearance.cornerScale)
     put("fontScale", appearance.fontScale)
@@ -60,13 +62,26 @@ internal fun appearanceToJson(appearance: AppearancePrefs): JSONObject = JSONObj
     put("dynamicColor", appearance.dynamicColor)
 }
 
-internal fun appearanceFromJson(json: JSONObject): AppearancePrefs = AppearancePrefs(
-    style = json.optString("style", AppearancePrefs.DEFAULT_STYLE),
-    mode = json.optString("mode", AppearancePrefs.DEFAULT_MODE),
-    accentHex = json.optString("accentHex", AppearancePrefs.DEFAULT_ACCENT_HEX),
-    cornerScale = json.optDouble("cornerScale", 1.0).toFloat(),
-    fontScale = json.optDouble("fontScale", 1.0).toFloat(),
-    reduceMotion = json.optBoolean("reduceMotion", false),
-    reduceTransparency = json.optBoolean("reduceTransparency", false),
-    dynamicColor = json.optBoolean("dynamicColor", false),
-)
+internal fun appearanceFromJson(json: JSONObject): AppearancePrefs {
+    val style = json.optString("style", AppearancePrefs.DEFAULT_STYLE)
+    val dynamicColor = json.optBoolean("dynamicColor", false)
+    val defaultPreset = if (dynamicColor || style.equals("MATERIAL_YOU", ignoreCase = true)) {
+        "SYSTEM_DYNAMIC"
+    } else {
+        AppearancePrefs.DEFAULT_PALETTE_PRESET
+    }
+    val palettePreset = json.optString("palettePreset", "").ifBlank { defaultPreset }
+    val layoutMode = json.optString("layoutMode", "").ifBlank { AppearancePrefs.DEFAULT_LAYOUT_MODE }
+    return AppearancePrefs(
+        style = style,
+        palettePreset = palettePreset,
+        mode = json.optString("mode", AppearancePrefs.DEFAULT_MODE),
+        layoutMode = layoutMode,
+        accentHex = json.optString("accentHex", AppearancePrefs.DEFAULT_ACCENT_HEX),
+        cornerScale = json.optDouble("cornerScale", 1.0).toFloat(),
+        fontScale = json.optDouble("fontScale", 1.0).toFloat(),
+        reduceMotion = json.optBoolean("reduceMotion", false),
+        reduceTransparency = json.optBoolean("reduceTransparency", false),
+        dynamicColor = dynamicColor || palettePreset.equals("SYSTEM_DYNAMIC", ignoreCase = true),
+    )
+}

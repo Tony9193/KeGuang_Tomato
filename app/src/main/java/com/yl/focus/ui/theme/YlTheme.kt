@@ -6,10 +6,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -25,11 +24,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -38,15 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 private val AccentHexRegex = Regex("^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 /**
- * Applies an [AppearanceSettings] instance and exposes semantic tokens through the
- * `LocalApp*` composition locals and a matching Material 3 theme.
- *
- * Changes to settings are observed during recomposition and take effect immediately.
- * System dark mode, animation-scale and reduce-transparency preferences are also honored.
- * An explicit `reduceMotion`/`reduceTransparency` preference can only disable effects further.
- *
- * @param settings current appearance preferences.
- * @param content content rendered inside the theme.
+ * Applies an [AppearanceSettings] instance across all 4 Material Design generations and exposes
+ * semantic tokens through the `LocalApp*` composition locals and a matching Material 3 theme.
  */
 @Composable
 fun YlTheme(
@@ -61,39 +55,38 @@ fun YlTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val effectiveStyle = remember(settings.style) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
-            settings.style == AppStyle.LIQUID_GLASS
-        ) AppStyle.GLASS else settings.style
-    }
+    val effectiveStyle = settings.style
     val systemReduced = rememberSystemAccessibility(context, lifecycleOwner)
     val reduceMotion = settings.reduceMotion || systemReduced.reduceMotion
     val reduceTransparency = settings.reduceTransparency || systemReduced.reduceTransparency
     val configuration = LocalConfiguration.current
-    val wallpaperScheme = remember(settings.dynamicColor, effectiveStyle, dark, context, configuration) {
-        if ((settings.dynamicColor || effectiveStyle == AppStyle.MATERIAL_YOU) &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        ) {
+    val wallpaperScheme = remember(settings.usesDynamicColor, dark, context, configuration) {
+        if (settings.usesDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else null
     }
-    val materialYouScheme = if (effectiveStyle == AppStyle.MATERIAL_YOU) {
-        wallpaperScheme ?: if (dark) darkColorScheme() else lightColorScheme()
-    } else null
-    val colors = remember(effectiveStyle, dark, settings.accentHex, wallpaperScheme, materialYouScheme) {
-        resolveAppearanceColors(effectiveStyle, dark, settings.accentHex, wallpaperScheme, materialYouScheme)
+    val colors = remember(effectiveStyle, settings.palettePreset, dark, settings.accentHex, wallpaperScheme) {
+        resolveAppearanceColors(
+            style = effectiveStyle,
+            preset = settings.palettePreset,
+            dark = dark,
+            accentHex = settings.accentHex,
+            wallpaperScheme = wallpaperScheme,
+        )
     }
     val scale = settings.cornerScale.coerceIn(0.5f, 1.5f)
     val fontScale = settings.fontScale.coerceIn(0.85f, 1.3f)
-    val shapes = remember(scale) { scaledShapes(scale) }
-    val dimens = remember(reduceMotion, reduceTransparency) {
+    val shapes = remember(effectiveStyle, scale) { scaledShapes(effectiveStyle, scale) }
+    val dimens = remember(effectiveStyle, reduceMotion) {
         DefaultAppDimens.copy(
+            spacingMedium = if (effectiveStyle == AppStyle.MATERIAL_1) 12.dp else 16.dp,
+            spacingLarge = if (effectiveStyle == AppStyle.MATERIAL_1) 16.dp else 20.dp,
             animationDurationMillis = if (reduceMotion) 0 else DefaultAppDimens.animationDurationMillis,
             shortAnimationDurationMillis = if (reduceMotion) 0 else DefaultAppDimens.shortAnimationDurationMillis,
         )
     }
-    // Re-read the Android configuration so an in-place system font-size change is immediate.
-    val baseTypography = remember(configuration) { defaultTypography() }
+    val foldableLayout = rememberFoldableLayoutState(settings.layoutMode)
+    val baseTypography = remember(configuration, effectiveStyle) { typographyFor(effectiveStyle) }
     val typography = remember(baseTypography, fontScale) { scaledTypography(baseTypography, fontScale) }
     val materialShapes = remember(shapes) {
         Shapes(
@@ -104,17 +97,17 @@ fun YlTheme(
             extraLarge = shapes.extraLarge,
         )
     }
-    val colorScheme = remember(colors, dark, materialYouScheme) {
-        if (materialYouScheme != null) {
-            materialYouScheme.copy(primary = colors.accent, onPrimary = colors.onAccent)
-        } else if (dark) {
+    val colorScheme = remember(colors, dark) {
+        if (dark) {
             darkColorScheme(
-                primary = colors.accent,
-                onPrimary = colors.onAccent,
-                primaryContainer = colors.surfaceElevated,
-                onPrimaryContainer = colors.textPrimary,
+                primary = colors.primary,
+                onPrimary = colors.onPrimary,
+                primaryContainer = colors.primaryContainer,
+                onPrimaryContainer = colors.onPrimaryContainer,
                 secondary = colors.accent,
                 onSecondary = colors.onAccent,
+                tertiary = colors.tertiary,
+                onTertiary = colors.onTertiary,
                 background = colors.background,
                 onBackground = colors.textPrimary,
                 surface = colors.surface,
@@ -123,18 +116,20 @@ fun YlTheme(
                 onSurfaceVariant = colors.textSecondary,
                 outline = colors.outline,
                 error = colors.danger,
-                onError = colors.onAccent,
+                onError = Color.White,
                 inverseSurface = colors.textPrimary,
                 inverseOnSurface = colors.background,
             )
         } else {
             lightColorScheme(
-                primary = colors.accent,
-                onPrimary = colors.onAccent,
-                primaryContainer = colors.surfaceElevated,
-                onPrimaryContainer = colors.textPrimary,
+                primary = colors.primary,
+                onPrimary = colors.onPrimary,
+                primaryContainer = colors.primaryContainer,
+                onPrimaryContainer = colors.onPrimaryContainer,
                 secondary = colors.accent,
                 onSecondary = colors.onAccent,
+                tertiary = colors.tertiary,
+                onTertiary = colors.onTertiary,
                 background = colors.background,
                 onBackground = colors.textPrimary,
                 surface = colors.surface,
@@ -143,7 +138,7 @@ fun YlTheme(
                 onSurfaceVariant = colors.textSecondary,
                 outline = colors.outline,
                 error = colors.danger,
-                onError = colors.onAccent,
+                onError = Color.White,
                 inverseSurface = colors.textPrimary,
                 inverseOnSurface = colors.background,
             )
@@ -161,6 +156,7 @@ fun YlTheme(
             LocalAppDimens provides dimens,
             LocalAppStyle provides effectiveStyle,
             LocalAppearanceSettings provides settings,
+            LocalFoldableLayout provides foldableLayout,
             LocalReduceMotion provides reduceMotion,
             LocalReduceTransparency provides reduceTransparency,
             LocalContentColor provides colors.textPrimary,
@@ -172,35 +168,110 @@ fun YlTheme(
 
 internal fun resolveAppearanceColors(
     style: AppStyle,
+    preset: ColorPreset = ColorPreset.INDIGO_PINK,
     dark: Boolean,
     accentHex: String?,
     wallpaperScheme: ColorScheme?,
-    materialYouScheme: ColorScheme?,
 ): AppColors {
-    val palette = paletteFor(style, dark)
-    val base = if (materialYouScheme != null) {
-        palette.copy(
-            background = materialYouScheme.background,
-            surface = materialYouScheme.surface,
-            surfaceElevated = materialYouScheme.surfaceVariant,
-            textPrimary = materialYouScheme.onSurface,
-            textSecondary = materialYouScheme.onSurfaceVariant,
-            outline = materialYouScheme.outlineVariant,
-            accent = materialYouScheme.primary,
-            onAccent = materialYouScheme.onPrimary,
-            danger = materialYouScheme.error,
-        )
-    } else palette
+    val base = paletteFor(style, preset, dark)
+    val dynamicApplied = if (wallpaperScheme != null) {
+        val dynPrimary = if (style == AppStyle.MATERIAL_1 && dark) {
+            darkenColor(wallpaperScheme.primaryContainer, 0.18f)
+        } else {
+            wallpaperScheme.primary
+        }
+        val dynPrimaryDark = darkenColor(dynPrimary, if (dark) 0.30f else 0.24f)
+        val dynAccent = when (style) {
+            AppStyle.MATERIAL_1, AppStyle.MATERIAL_3_EXPRESSIVE -> wallpaperScheme.tertiary
+            AppStyle.MATERIAL_2, AppStyle.MATERIAL_3 -> wallpaperScheme.primary
+        }
+        when (style) {
+            AppStyle.MATERIAL_1, AppStyle.MATERIAL_2 -> base.copy(
+                primary = dynPrimary,
+                onPrimary = contrastOn(dynPrimary),
+                primaryDark = dynPrimaryDark,
+                primaryContainer = wallpaperScheme.primaryContainer,
+                onPrimaryContainer = wallpaperScheme.onPrimaryContainer,
+                accent = dynAccent,
+                onAccent = contrastOn(dynAccent),
+                tertiary = wallpaperScheme.tertiary,
+                onTertiary = wallpaperScheme.onTertiary,
+                heatScale = buildHeatScale(dynPrimary, base.background, dark),
+            )
+            AppStyle.MATERIAL_3 -> base.copy(
+                background = wallpaperScheme.background,
+                surface = wallpaperScheme.surfaceContainerLow,
+                surfaceElevated = wallpaperScheme.surfaceContainerHigh,
+                surfaceContainerLow = wallpaperScheme.surfaceContainerLow,
+                surfaceContainerHigh = wallpaperScheme.surfaceContainerHigh,
+                textPrimary = wallpaperScheme.onSurface,
+                textSecondary = wallpaperScheme.onSurfaceVariant,
+                outline = wallpaperScheme.outlineVariant,
+                divider = wallpaperScheme.outlineVariant,
+                primary = wallpaperScheme.primary,
+                onPrimary = wallpaperScheme.onPrimary,
+                primaryDark = dynPrimaryDark,
+                primaryContainer = wallpaperScheme.primaryContainer,
+                onPrimaryContainer = wallpaperScheme.onPrimaryContainer,
+                accent = wallpaperScheme.primary,
+                onAccent = wallpaperScheme.onPrimary,
+                tertiary = wallpaperScheme.tertiary,
+                onTertiary = wallpaperScheme.onTertiary,
+                danger = wallpaperScheme.error,
+                heatScale = buildHeatScale(wallpaperScheme.primary, wallpaperScheme.surfaceContainerLow, dark),
+            )
+            AppStyle.MATERIAL_3_EXPRESSIVE -> {
+                val bg = lerp(wallpaperScheme.background, wallpaperScheme.primaryContainer, if (dark) 0.14f else 0.20f)
+                base.copy(
+                    background = bg,
+                    surface = wallpaperScheme.surfaceContainerLowest,
+                    surfaceElevated = wallpaperScheme.primaryContainer,
+                    surfaceContainerLow = wallpaperScheme.surfaceContainerLow,
+                    surfaceContainerHigh = wallpaperScheme.primaryContainer,
+                    textPrimary = wallpaperScheme.onSurface,
+                    textSecondary = wallpaperScheme.onSurfaceVariant,
+                    outline = wallpaperScheme.outlineVariant,
+                    divider = wallpaperScheme.outlineVariant,
+                    primary = wallpaperScheme.primary,
+                    onPrimary = wallpaperScheme.onPrimary,
+                    primaryDark = dynPrimaryDark,
+                    primaryContainer = wallpaperScheme.primaryContainer,
+                    onPrimaryContainer = wallpaperScheme.onPrimaryContainer,
+                    accent = wallpaperScheme.tertiary,
+                    onAccent = wallpaperScheme.onTertiary,
+                    tertiary = wallpaperScheme.tertiary,
+                    onTertiary = wallpaperScheme.onTertiary,
+                    danger = wallpaperScheme.error,
+                    heatScale = buildHeatScale(wallpaperScheme.primary, bg, dark),
+                )
+            }
+        }
+    } else base
+
     val customAccent = accentHex?.let(::parseAccent)
     if (customAccent != null) {
-        return base.copy(
+        val customPrimary = if (style == AppStyle.MATERIAL_1 && dark) {
+            darkenColor(customAccent, 0.20f)
+        } else {
+            customAccent
+        }
+        val customContainer = if (dark) {
+            lerp(dynamicApplied.surface, customAccent, 0.34f)
+        } else {
+            lerp(Color.White, customAccent, 0.18f)
+        }
+        return dynamicApplied.copy(
+            primary = customPrimary,
+            onPrimary = contrastOn(customPrimary),
+            primaryDark = darkenColor(customPrimary, 0.24f),
+            primaryContainer = customContainer,
+            onPrimaryContainer = contrastOn(customContainer),
             accent = customAccent,
-            onAccent = if (customAccent.luminance() > 0.45f) Color.Black else Color.White,
+            onAccent = contrastOn(customAccent),
+            heatScale = buildHeatScale(customAccent, dynamicApplied.background, dark),
         )
     }
-    return if (materialYouScheme == null && wallpaperScheme != null) {
-        base.copy(accent = wallpaperScheme.primary, onAccent = wallpaperScheme.onPrimary)
-    } else base
+    return dynamicApplied
 }
 
 private data class SystemAccessibility(
@@ -249,7 +320,6 @@ private fun readSystemAccessibility(context: Context): SystemAccessibility {
     val reduceTransparency = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         runCatching {
             val manager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
-            // This accessibility query is hidden from the public SDK on some API levels.
             manager?.javaClass?.getMethod("isReduceTransparencyDeprecated")?.invoke(manager) as? Boolean == true
         }.getOrDefault(false)
     return SystemAccessibility(
@@ -269,13 +339,43 @@ private fun parseAccent(hex: String): Color? {
     return Color(argb.toInt())
 }
 
-private fun scaledShapes(scale: Float): AppShapes = AppShapes(
-    extraSmall = RoundedCornerShape(6.dp * scale),
-    small = RoundedCornerShape(10.dp * scale),
-    medium = RoundedCornerShape(16.dp * scale),
-    large = RoundedCornerShape(24.dp * scale),
-    extraLarge = RoundedCornerShape(32.dp * scale),
-)
+private fun scaledShapes(style: AppStyle, scale: Float): AppShapes = when (style) {
+    // 2014 Material 1: signature crisp 2dp paper corners (capped subtly even when scaled)
+    AppStyle.MATERIAL_1 -> {
+        val md1Scale = scale.coerceIn(0.5f, 1.5f)
+        AppShapes(
+            extraSmall = RoundedCornerShape((2f * md1Scale).dp),
+            small = RoundedCornerShape((2f * md1Scale).dp),
+            medium = RoundedCornerShape((2f * md1Scale).dp),
+            large = RoundedCornerShape((3f * md1Scale).dp),
+            extraLarge = RoundedCornerShape((4f * md1Scale).dp),
+        )
+    }
+    // 2018 Material 2: crisp 4dp buttons, 8dp cards, 12dp dialogs
+    AppStyle.MATERIAL_2 -> AppShapes(
+        extraSmall = RoundedCornerShape((4f * scale).dp),
+        small = RoundedCornerShape((4f * scale).dp),
+        medium = RoundedCornerShape((8f * scale).dp),
+        large = RoundedCornerShape((12f * scale).dp),
+        extraLarge = RoundedCornerShape((16f * scale).dp),
+    )
+    // 2021 Material 3: generous 16dp-24dp tonal container corners
+    AppStyle.MATERIAL_3 -> AppShapes(
+        extraSmall = RoundedCornerShape((8f * scale).dp),
+        small = RoundedCornerShape((12f * scale).dp),
+        medium = RoundedCornerShape((20f * scale).dp),
+        large = RoundedCornerShape((24f * scale).dp),
+        extraLarge = RoundedCornerShape((28f * scale).dp),
+    )
+    // 2025 Material 3 Expressive: dramatic 28dp super-rounded containers
+    AppStyle.MATERIAL_3_EXPRESSIVE -> AppShapes(
+        extraSmall = RoundedCornerShape((12f * scale).dp),
+        small = RoundedCornerShape((18f * scale).dp),
+        medium = RoundedCornerShape((28f * scale).dp),
+        large = RoundedCornerShape((32f * scale).dp),
+        extraLarge = RoundedCornerShape((36f * scale).dp),
+    )
+}
 
 private fun TextStyle.scaled(factor: Float): TextStyle = copy(
     fontSize = fontSize * factor,
@@ -301,7 +401,25 @@ private fun scaledTypography(base: Typography, factor: Float): Typography = base
     labelSmall = base.labelSmall.scaled(factor),
 )
 
-private fun defaultTypography(): Typography {
-    // MaterialTheme.typography is not available before the provider; construct M3 defaults.
-    return Typography()
+private fun typographyFor(style: AppStyle): Typography {
+    val base = Typography()
+    return when (style) {
+        AppStyle.MATERIAL_1 -> base.copy(
+            headlineSmall = base.headlineSmall.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+            titleMedium = base.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+            labelLarge = base.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.75.sp),
+        )
+        AppStyle.MATERIAL_2 -> base.copy(
+            headlineSmall = base.headlineSmall.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium),
+            labelLarge = base.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
+        )
+        AppStyle.MATERIAL_3 -> base
+        AppStyle.MATERIAL_3_EXPRESSIVE -> base.copy(
+            displaySmall = base.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
+            headlineSmall = base.headlineSmall.copy(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
+            titleLarge = base.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+            titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
+            labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold),
+        )
+    }
 }

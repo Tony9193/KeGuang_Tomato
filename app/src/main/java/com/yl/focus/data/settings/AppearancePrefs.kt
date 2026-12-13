@@ -11,7 +11,9 @@ import java.util.Locale
  */
 data class AppearancePrefs(
     val style: String = DEFAULT_STYLE,
+    val palettePreset: String = DEFAULT_PALETTE_PRESET,
     val mode: String = DEFAULT_MODE,
+    val layoutMode: String = DEFAULT_LAYOUT_MODE,
     val accentHex: String = DEFAULT_ACCENT_HEX,
     val cornerScale: Float = 1f,
     val fontScale: Float = 1f,
@@ -21,18 +23,24 @@ data class AppearancePrefs(
 ) {
     internal fun normalized(): AppearancePrefs = copy(
         style = style.trim().uppercase(Locale.ROOT),
+        palettePreset = palettePreset.trim().ifBlank { DEFAULT_PALETTE_PRESET }.uppercase(Locale.ROOT),
         mode = mode.trim().uppercase(Locale.ROOT),
+        layoutMode = layoutMode.trim().ifBlank { DEFAULT_LAYOUT_MODE }.uppercase(Locale.ROOT),
         accentHex = normalizeHexColor(accentHex, allowBlank = true),
         cornerScale = finiteFloat(cornerScale, "cornerScale").coerceIn(MIN_CORNER_SCALE, MAX_CORNER_SCALE),
         fontScale = finiteFloat(fontScale, "fontScale").coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE),
     ).also { prefs ->
         require(prefs.style.isNotBlank()) { "style must not be blank" }
+        require(prefs.palettePreset.isNotBlank()) { "palettePreset must not be blank" }
         require(prefs.mode.isNotBlank()) { "mode must not be blank" }
+        require(prefs.layoutMode.isNotBlank()) { "layoutMode must not be blank" }
     }
 
     companion object {
-        const val DEFAULT_STYLE = "CLASSIC"
+        const val DEFAULT_STYLE = "MATERIAL_1"
+        const val DEFAULT_PALETTE_PRESET = "INDIGO_PINK"
         const val DEFAULT_MODE = "SYSTEM"
+        const val DEFAULT_LAYOUT_MODE = "AUTO"
         const val DEFAULT_ACCENT_HEX = ""
 
         const val MIN_CORNER_SCALE = 0.5f

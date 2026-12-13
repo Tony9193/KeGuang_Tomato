@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,8 +44,13 @@ import com.yl.focus.core.SubjectStat
 import com.yl.focus.ui.FocusUiState
 import com.yl.focus.ui.components.AppCard
 import com.yl.focus.ui.components.AppProgressBar
+import com.yl.focus.ui.components.AppTopBar
+import com.yl.focus.ui.components.FoldableSplitContainer
+import com.yl.focus.ui.components.hasColoredTopBar
 import com.yl.focus.ui.theme.LocalAppColors
 import com.yl.focus.ui.theme.LocalAppDimens
+import com.yl.focus.ui.theme.LocalAppStyle
+import com.yl.focus.ui.theme.LocalFoldableLayout
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -57,63 +63,104 @@ fun StatsScreen(
     state: FocusUiState,
     onOpenHeatmap: () -> Unit,
     onOpenSettings: () -> Unit,
+    sidebarExpanded: Boolean = true,
+    onDismissOverlaySidebar: () -> Unit = {},
 ) {
+    val style = LocalAppStyle.current
     val colors = LocalAppColors.current
     val dimens = LocalAppDimens.current
+    val foldable = LocalFoldableLayout.current
     val stats = state.stats
+    val coloredBar = style.hasColoredTopBar()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = dimens.spacingMedium,
-            top = dimens.spacingMedium,
-            end = dimens.spacingMedium,
-            bottom = dimens.spacingXl,
-        ),
-        verticalArrangement = Arrangement.spacedBy(dimens.spacingMedium),
-    ) {
-        item(key = "header") {
-            ScreenTitle(
-                title = "统计",
-                subtitle = if (stats != null && stats.daysToTarget >= 0L) {
-                    "距目标日 ${state.planner.targetDate} 还有 ${stats.daysToTarget} 天"
-                } else {
-                    "每一段专注都算数"
+    Column(modifier = Modifier.fillMaxSize()) {
+        AppTopBar(
+            title = "统计",
+            subtitle = if (stats != null && stats.daysToTarget >= 0L) {
+                "距目标日 ${state.planner.targetDate} 还有 ${stats.daysToTarget} 天"
+            } else {
+                "每一段专注都算数"
+            },
+            actions = {
+                PillBadge(
+                    text = "Lv.${stats?.level ?: 1}",
+                    containerColor = if (coloredBar) colors.onPrimary.copy(alpha = 0.20f) else colors.primaryContainer,
+                    contentColor = if (coloredBar) colors.onPrimary else colors.onPrimaryContainer,
+                )
+                if (!foldable.useFoldableLayout) {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "打开设置",
+                            tint = if (coloredBar) colors.onPrimary else colors.textSecondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            },
+        )
+
+        if (stats == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(dimens.spacingXl),
+                contentAlignment = Alignment.Center,
+            ) {
+                CenteredMessage(if (state.loading) "正在读取学习记录…" else "暂无统计数据")
+            }
+        } else if (foldable.useFoldableLayout) {
+            FoldableSplitContainer(
+                sidebarExpanded = sidebarExpanded,
+                onDismissOverlaySidebar = onDismissOverlaySidebar,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                mainPane = {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
+                        contentPadding = PaddingValues(dimens.spacingMedium),
+                        verticalArrangement = Arrangement.spacedBy(dimens.spacingMedium),
+                    ) {
+                        item(key = "hero") { HeroSummaryCard(state = state) }
+                        item(key = "trend") { TrendCard(state = state, onOpenHeatmap = onOpenHeatmap) }
+                    }
                 },
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PillBadge(text = "Lv.${stats?.level ?: 1}")
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "打开设置",
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                supportingPane = {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
+                        contentPadding = PaddingValues(dimens.spacingMedium),
+                        verticalArrangement = Arrangement.spacedBy(dimens.spacingMedium),
+                    ) {
+                        item(key = "subjects") { SubjectSection(state = state) }
+                        item(key = "history") { HistorySection(state = state) }
                     }
                 },
             )
-        }
-
-        if (stats == null) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(dimens.spacingXl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CenteredMessage(if (state.loading) "正在读取学习记录…" else "暂无统计数据")
-                }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(
+                    start = dimens.spacingMedium,
+                    top = dimens.spacingMedium,
+                    end = dimens.spacingMedium,
+                    bottom = dimens.spacingXl,
+                ),
+                verticalArrangement = Arrangement.spacedBy(dimens.spacingMedium),
+            ) {
+                item(key = "hero") { HeroSummaryCard(state = state) }
+                item(key = "trend") { TrendCard(state = state, onOpenHeatmap = onOpenHeatmap) }
+                item(key = "subjects") { SubjectSection(state = state) }
+                item(key = "history") { HistorySection(state = state) }
             }
-            return@LazyColumn
         }
-
-        item(key = "hero") { HeroSummaryCard(state = state) }
-        item(key = "trend") { TrendCard(state = state, onOpenHeatmap = onOpenHeatmap) }
-        item(key = "subjects") { SubjectSection(state = state) }
-        item(key = "history") { HistorySection(state = state) }
     }
 }
 

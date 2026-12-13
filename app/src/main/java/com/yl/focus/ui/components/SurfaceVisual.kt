@@ -1,42 +1,37 @@
 package com.yl.focus.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yl.focus.ui.theme.AppColors
 import com.yl.focus.ui.theme.AppDimens
 import com.yl.focus.ui.theme.AppStyle
-import com.yl.focus.ui.theme.LocalReduceTransparency
-
-internal val LiquidFallbackSdk = 33
-
-internal fun effectiveStyle(style: AppStyle): AppStyle =
-    if (android.os.Build.VERSION.SDK_INT < LiquidFallbackSdk && style == AppStyle.LIQUID_GLASS) {
-        AppStyle.GLASS
-    } else {
-        style
-    }
+import com.yl.focus.ui.theme.LocalReduceMotion
 
 /**
- * Clean, unified modern surface styling across all 5 curated presets without jagged borders
- * or muddy shadow offsets.
+ * Unified surface visual treatment for all four generations of Google Material Design:
+ * - MATERIAL_1 (2014): tactile Quantum Paper cards with realistic Z-axis shadows, top-edge bevel
+ *   highlight, zero outline strokes, and physical elevation lift on press.
+ * - MATERIAL_2 (2018): crisp 1dp outlined surfaces with subtle elevation in light mode and
+ *   #121212 white-tint elevation tiers in dark mode.
+ * - MATERIAL_3 (2021): shadowless, borderless tonal surface containers.
+ * - MATERIAL_3_EXPRESSIVE (2025): bold super-rounded tonal containers with spring press response.
  */
 @Composable
 internal fun Modifier.surfaceVisual(
@@ -45,97 +40,103 @@ internal fun Modifier.surfaceVisual(
     shape: CornerBasedShape,
     dimens: AppDimens,
     elevated: Boolean,
+    pressed: Boolean = false,
 ): Modifier {
-    val resolved = effectiveStyle(style)
-    val reduceTransparency = LocalReduceTransparency.current
+    val reduceMotion = LocalReduceMotion.current
     val isLight = colors.background.luminance() > 0.5f
-    val fill = if (elevated) colors.surfaceElevated else colors.surface
+    val fill = when (style) {
+        AppStyle.MATERIAL_1, AppStyle.MATERIAL_2 -> if (elevated) colors.surfaceElevated else colors.surface
+        AppStyle.MATERIAL_3 -> if (elevated) colors.surfaceContainerHigh else colors.surfaceContainerLow
+        AppStyle.MATERIAL_3_EXPRESSIVE -> if (elevated) colors.primaryContainer else colors.surface
+    }
 
-    val elevationModifier = if (!elevated && isLight && !reduceTransparency) {
+    val targetElevation = when (style) {
+        AppStyle.MATERIAL_1 -> when {
+            pressed -> 8.dp
+            elevated -> 6.dp
+            else -> 3.5.dp
+        }
+        AppStyle.MATERIAL_2 -> when {
+            !isLight -> 0.dp
+            pressed -> 3.dp
+            elevated -> 2.dp
+            else -> 1.dp
+        }
+        AppStyle.MATERIAL_3 -> 0.dp
+        AppStyle.MATERIAL_3_EXPRESSIVE -> 0.dp
+    }
+    val elevation by animateDpAsState(
+        targetValue = targetElevation,
+        animationSpec = if (reduceMotion) tween(0) else tween(durationMillis = dimens.shortAnimationDurationMillis),
+        label = "surfaceElevation",
+    )
+
+    val expressiveScale by animateFloatAsState(
+        targetValue = if (style == AppStyle.MATERIAL_3_EXPRESSIVE && pressed && !reduceMotion) 0.985f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "expressiveScale",
+    )
+
+    val elevationModifier = if (elevation > 0.dp) {
+        val ambientAlpha = when (style) {
+            AppStyle.MATERIAL_1 -> if (isLight) 0.24f else 0.55f
+            else -> if (isLight) 0.08f else 0.22f
+        }
+        val spotAlpha = when (style) {
+            AppStyle.MATERIAL_1 -> if (isLight) 0.42f else 0.78f
+            else -> if (isLight) 0.14f else 0.30f
+        }
         Modifier.shadow(
-            elevation = when (resolved) {
-                AppStyle.SOFT -> 6.dp
-                AppStyle.GLASS, AppStyle.LIQUID_GLASS -> 2.dp
-                AppStyle.CLASSIC, AppStyle.SKETCH, AppStyle.MATERIAL_YOU -> 1.dp
-            },
+            elevation = elevation,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.04f),
-            spotColor = Color.Black.copy(alpha = 0.06f),
+            ambientColor = Color.Black.copy(alpha = ambientAlpha),
+            spotColor = Color.Black.copy(alpha = spotAlpha),
             clip = false,
         )
     } else {
         Modifier
     }
 
-    val backgroundModifier = when {
-        !reduceTransparency && (resolved == AppStyle.GLASS || resolved == AppStyle.LIQUID_GLASS) -> {
-            val alpha = if (resolved == AppStyle.LIQUID_GLASS) 0.90f else 0.94f
-            Modifier.background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        fill.copy(alpha = alpha),
-                        fill.copy(alpha = (alpha - 0.04f).coerceAtLeast(0.82f)),
-                    ),
-                ),
-            )
+    val scaleModifier = if (style == AppStyle.MATERIAL_3_EXPRESSIVE && !reduceMotion) {
+        Modifier.graphicsLayer {
+            scaleX = expressiveScale
+            scaleY = expressiveScale
         }
-        else -> Modifier.background(fill)
+    } else {
+        Modifier
     }
 
-    val borderModifier = when (resolved) {
-        AppStyle.GLASS, AppStyle.LIQUID_GLASS -> {
-            if (reduceTransparency) {
-                Modifier.border(1.dp, colors.outline.copy(alpha = 0.7f), shape)
-            } else {
-                Modifier.border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            colors.outline.copy(alpha = 0.75f),
-                            colors.accent.copy(alpha = 0.22f),
-                            colors.outline.copy(alpha = 0.55f),
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(900f, 900f),
-                    ),
-                    shape = shape,
-                )
-            }
-        }
-        AppStyle.SOFT -> Modifier.border(
-            1.dp,
-            Brush.linearGradient(listOf(Color.White.copy(alpha = if (isLight) 0.9f else 0.16f), colors.outline)),
-            shape,
-        )
-        AppStyle.SKETCH -> Modifier.drawWithContent {
+    val borderOrBevelModifier = when (style) {
+        // Material 1 Quantum Paper: no outer stroke, subtle top-edge light bevel simulating physical card thickness.
+        AppStyle.MATERIAL_1 -> Modifier.drawWithContent {
             drawContent()
-            drawPath(
-                path = shape.asDrawPath(size, layoutDirection, this),
-                color = colors.textSecondary.copy(alpha = 0.65f),
-                style = Stroke(
-                    width = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12.dp.toPx(), 2.dp.toPx())),
-                ),
+            val bevelAlpha = if (isLight) 0.75f else 0.09f
+            drawLine(
+                color = Color.White.copy(alpha = bevelAlpha),
+                start = Offset(0f, 0.5.dp.toPx()),
+                end = Offset(size.width, 0.5.dp.toPx()),
+                strokeWidth = 1.dp.toPx(),
             )
         }
-        AppStyle.CLASSIC, AppStyle.MATERIAL_YOU -> Modifier.border(1.dp, colors.outline.copy(alpha = 0.65f), shape)
+        // Material 2: signature crisp 1dp border
+        AppStyle.MATERIAL_2 -> Modifier.border(1.dp, colors.outline, shape)
+        // Material 3: pure tonal surface, no border
+        AppStyle.MATERIAL_3 -> Modifier
+        // Material 3 Expressive: subtle chromatic border only on non-elevated white cards in light mode
+        AppStyle.MATERIAL_3_EXPRESSIVE -> if (!elevated && isLight) {
+            Modifier.border(1.dp, colors.divider, shape)
+        } else {
+            Modifier
+        }
     }
 
     return this
+        .then(scaleModifier)
         .then(elevationModifier)
         .clip(shape)
-        .then(backgroundModifier)
-        .then(borderModifier)
-}
-
-internal fun CornerBasedShape.asDrawPath(
-    size: Size,
-    layoutDirection: LayoutDirection,
-    density: Density,
-): Path = createOutline(size, layoutDirection, density).asPath()
-
-private fun Outline.asPath(): Path = when (this) {
-    is Outline.Generic -> path
-    is Outline.Rounded -> Path().apply { addRoundRect(roundRect) }
-    is Outline.Rectangle -> Path().apply { addRect(rect) }
+        .background(fill)
+        .then(borderOrBevelModifier)
 }

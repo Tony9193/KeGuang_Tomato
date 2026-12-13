@@ -26,24 +26,26 @@ import androidx.compose.ui.unit.dp
 import com.yl.focus.core.DurationFormatter
 import com.yl.focus.ui.components.AppCard
 import com.yl.focus.ui.theme.AppColors
+import com.yl.focus.ui.theme.AppStyle
 import com.yl.focus.ui.theme.LocalAppColors
 import com.yl.focus.ui.theme.LocalAppDimens
+import com.yl.focus.ui.theme.LocalAppStyle
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.ln
 
-/** Curated subject & accent color presets. */
+/** Curated Material classic & subject color presets. */
 internal val ColorPresets: List<String> = listOf(
-    "#3B5BDB",
-    "#35508F",
-    "#1F6C87",
-    "#0CA678",
-    "#E8590C",
-    "#F59F00",
-    "#4C4691",
-    "#6741D9",
-    "#D6336C",
-    "#41587A",
+    "#3F51B5",
+    "#009688",
+    "#2196F3",
+    "#FF4081",
+    "#FF6D00",
+    "#F44336",
+    "#673AB7",
+    "#4CAF50",
+    "#E91E63",
+    "#607D8B",
 )
 
 @Composable
@@ -111,12 +113,18 @@ internal fun SectionTitle(
 internal fun PillBadge(
     text: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = LocalAppColors.current.accent.copy(alpha = 0.12f),
-    contentColor: Color = LocalAppColors.current.accent,
+    containerColor: Color = LocalAppColors.current.primaryContainer,
+    contentColor: Color = LocalAppColors.current.onPrimaryContainer,
 ) {
+    val style = LocalAppStyle.current
+    val shape = when (style) {
+        AppStyle.MATERIAL_1 -> RoundedCornerShape(2.dp)
+        AppStyle.MATERIAL_2 -> RoundedCornerShape(4.dp)
+        AppStyle.MATERIAL_3, AppStyle.MATERIAL_3_EXPRESSIVE -> RoundedCornerShape(999.dp)
+    }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(shape)
             .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -124,7 +132,7 @@ internal fun PillBadge(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (style == AppStyle.MATERIAL_3_EXPRESSIVE) FontWeight.Bold else FontWeight.SemiBold,
             color = contentColor,
             maxLines = 1,
         )

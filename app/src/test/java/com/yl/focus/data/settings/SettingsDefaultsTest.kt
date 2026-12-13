@@ -70,14 +70,16 @@ class SettingsDefaultsTest {
     @Test
     fun `appearance normalization uppercases enums and clamps scales`() {
         val appearance = AppearancePrefs(
-            style = " classic ",
+            style = " material_1 ",
+            palettePreset = " teal_amber ",
             mode = " dark ",
             accentHex = "#abc",
             cornerScale = 9f,
             fontScale = 0.1f,
         ).normalized()
 
-        assertEquals("CLASSIC", appearance.style)
+        assertEquals("MATERIAL_1", appearance.style)
+        assertEquals("TEAL_AMBER", appearance.palettePreset)
         assertEquals("DARK", appearance.mode)
         assertEquals("#AABBCC", appearance.accentHex)
         assertEquals(1.5f, appearance.cornerScale, 0f)

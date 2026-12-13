@@ -15,7 +15,11 @@ import com.yl.focus.ui.theme.LocalAppStyle
 import com.yl.focus.ui.theme.LocalReduceTransparency
 
 /**
- * Clean ambient backdrop with subtle soft radial glow for modern depth.
+ * Generation-aware canvas backdrop:
+ * - MATERIAL_1: authentic flat Quantum Paper desk (#EEEEEE / #303030), zero modern glow.
+ * - MATERIAL_2: clean neutral surface (#FAFAFA / #121212).
+ * - MATERIAL_3: calm tonal background.
+ * - MATERIAL_3_EXPRESSIVE: bold expressive soft chromatic wash.
  */
 @Composable
 fun AppBackdrop(
@@ -30,34 +34,25 @@ fun AppBackdrop(
             .fillMaxSize()
             .background(colors.background)
             .drawBehind {
-                if (reduceTransparency) return@drawBehind
-                val topAlpha = when (style) {
-                    AppStyle.LIQUID_GLASS -> 0.14f
-                    AppStyle.GLASS, AppStyle.SOFT -> 0.09f
-                    AppStyle.CLASSIC -> 0.06f
-                    AppStyle.SKETCH -> 0.04f
-                    AppStyle.MATERIAL_YOU -> 0f
-                }
+                if (reduceTransparency || style != AppStyle.MATERIAL_3_EXPRESSIVE) return@drawBehind
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(colors.accent.copy(alpha = topAlpha), Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.06f),
+                        colors = listOf(colors.primaryContainer.copy(alpha = 0.55f), Color.Transparent),
+                        center = Offset(size.width * 0.90f, size.height * 0.08f),
                         radius = size.minDimension * 0.85f,
                     ),
                     radius = size.minDimension * 0.85f,
-                    center = Offset(size.width * 0.85f, size.height * 0.06f),
+                    center = Offset(size.width * 0.90f, size.height * 0.08f),
                 )
-                if (style == AppStyle.GLASS || style == AppStyle.LIQUID_GLASS) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(colors.accent.copy(alpha = topAlpha * 0.65f), Color.Transparent),
-                            center = Offset(size.width * 0.12f, size.height * 0.72f),
-                            radius = size.minDimension * 0.75f,
-                        ),
-                        radius = size.minDimension * 0.75f,
-                        center = Offset(size.width * 0.12f, size.height * 0.72f),
-                    )
-                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.tertiary.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(size.width * 0.10f, size.height * 0.78f),
+                        radius = size.minDimension * 0.70f,
+                    ),
+                    radius = size.minDimension * 0.70f,
+                    center = Offset(size.width * 0.10f, size.height * 0.78f),
+                )
             },
     ) {
         content()
